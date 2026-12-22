@@ -1,0 +1,21 @@
+product_id,name,category,price
+P001,Flash Phone X,Electronics,499.99
+P002,Noise-Cancel Headphones,Electronics,199.0
+P003,Smart Watch,Electronics,249.0
+P004,USB-C Charger,Electronics,29.99
+P005,Laptop Stand,Electronics,49.5
+P006,Coffee Maker,Home,89.0
+P007,Air Purifier,Home,149.0
+P008,Desk Lamp,Home,34.99
+P009,Throw Blanket,Home,39.0
+P010,Cookware Set,Home,129.0
+P011,Running Shoes,Fashion,119.0
+P012,Denim Jacket,Fashion,79.0
+P013,Backpack,Fashion,59.0
+P014,Sunglasses,Fashion,45.0
+P015,Wool Socks (3 pack),Fashion,19.99
+P016,Designing Data Systems,Books,42.0
+P017,Go in Practice,Books,38.5
+P018,The SRE Handbook,Books,45.0
+P019,Cooking for Two,Books,24.0
+P020,Mystery Novel,Books,14.99

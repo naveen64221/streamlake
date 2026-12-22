@@ -1,0 +1,35 @@
+name: streamlake
+version: "1.0.0"
+config-version: 2
+profile: streamlake
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  lake: "{{ env_var('LAKE_DIR', '../lake') }}"
+
+models:
+  streamlake:
+    staging:
+      +materialized: view
+    marts:
+      # Gold tables are written as Parquet files in the lake, so the dashboard and
+      # any other tool can read them without locking the DuckDB database file.
+      +materialized: external
+      +format: parquet
+
+seeds:
+  streamlake:
+    products:
+      +column_types:
+        product_id: varchar
+        name: varchar
+        category: varchar
+        price: double

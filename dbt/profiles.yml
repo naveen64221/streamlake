@@ -1,0 +1,9 @@
+streamlake:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('WAREHOUSE_PATH', '../warehouse/streamlake.duckdb') }}"
+      threads: 2
+      # Gold models are written here as <model_name>.parquet
+      external_root: "{{ env_var('LAKE_DIR', '../lake') }}/gold"
