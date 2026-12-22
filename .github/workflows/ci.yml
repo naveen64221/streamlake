@@ -58,7 +58,7 @@ jobs:
           test -n "$(find lake/bronze -name '*.parquet' | head -1)"
       - name: Run the pipeline tasks inside the Airflow image (Spark, quality gate, dbt)
         run: |
-          AIRFLOW_UID=$(id -u) docker compose run --rm --no-deps --entrypoint bash airflow -c '
+          docker compose run --rm --no-deps --entrypoint bash airflow -c '
             set -e
             export PYTHONPATH=/opt/streamlake LAKE_DIR=/data/lake WAREHOUSE_PATH=/data/warehouse/streamlake.duckdb
             cd /opt/streamlake
