@@ -1,0 +1,65 @@
+# StreamLake: live shop events -> Kafka -> bronze -> Spark silver -> dbt gold -> dashboard.
+#   docker compose up -d --build
+#   Dashboard http://localhost:8501   Airflow http://localhost:8080
+
+x-app: &app
+  build: { context: ., dockerfile: docker/app.Dockerfile }
+  environment:
+    KAFKA_BOOTSTRAP: kafka:9092
+    KAFKA_TOPIC: shop-events
+    LAKE_DIR: /data/lake
+  volumes: ["./lake:/data/lake"]
+  restart: unless-stopped
+
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 10s
+      retries: 12
+
+  producer:
+    <<: *app
+    command: ["python", "-m", "streamlake.produce", "--rate", "20"]
+    depends_on: { kafka: { condition: service_healthy } }
+
+  ingester:
+    <<: *app
+    command: ["python", "-m", "streamlake.ingest"]
+    depends_on: { kafka: { condition: service_healthy } }
+
+  dashboard:
+    <<: *app
+    command: ["streamlit", "run", "dashboard/app.py", "--server.headless=true", "--server.port=8501",
+              "--browser.gatherUsageStats=false"]
+    ports: ["8501:8501"]
+
+  airflow:
+    build: { context: ., dockerfile: docker/airflow.Dockerfile }
+    command: ["airflow", "standalone"]
+    user: "${AIRFLOW_UID:-50000}:0"   # Linux: set AIRFLOW_UID=$(id -u) so files in ./lake stay yours
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/streamlake/airflow/dags
+      AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"
+      # Local demo only: open the UI without a login. Never do this on a shared server.
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+    volumes:
+      - ./:/opt/streamlake
+      - ./lake:/data/lake
+      - ./warehouse:/data/warehouse
+    ports: ["8080:8080"]
+    restart: unless-stopped

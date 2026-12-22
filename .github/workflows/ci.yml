@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check .
+      - name: Unit and end-to-end tests (Spark + dbt + reconciliation)
+        run: pytest -q
+      - name: Full local pipeline on 20,000 events
+        run: python -m streamlake.run_local --events 20000 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  airflow-dag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install "apache-airflow==3.4.1"
+      - name: DAG loads with the right tasks
+        run: |
+          python - <<'PY'
+          import runpy
+          dag = runpy.run_path("airflow/dags/streamlake_pipeline.py")["dag"]
+          order = {t.task_id: sorted(t.downstream_task_ids) for t in dag.tasks}
+          assert order == {"spark_bronze_to_silver": ["quality_gate"], "quality_gate": ["dbt_build_gold"],
+                           "dbt_build_gold": []}, order
+          print("DAG OK:", order)
+          PY
+
+  docker-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: docker compose build
+      - name: Stream real events through Kafka into the lake for 60 seconds
+        run: |
+          mkdir -p lake warehouse && chmod -R a+rwX lake warehouse dbt
+          docker compose up -d kafka producer ingester
+          sleep 60
+          docker compose logs --tail 5 producer ingester
+          test -n "$(find lake/bronze -name '*.parquet' | head -1)"
+      - name: Run the pipeline tasks inside the Airflow image (Spark, quality gate, dbt)
+        run: |
+          AIRFLOW_UID=$(id -u) docker compose run --rm --no-deps --entrypoint bash airflow -c '
+            set -e
+            export PYTHONPATH=/opt/streamlake LAKE_DIR=/data/lake WAREHOUSE_PATH=/data/warehouse/streamlake.duckdb
+            cd /opt/streamlake
+            /opt/pipeline/bin/python -m streamlake.spark_silver --lake /data/lake
+            /opt/pipeline/bin/python -m streamlake.quality --lake /data/lake
+            mkdir -p /data/lake/gold && cd dbt && /opt/dbt/bin/dbt build --profiles-dir . --project-dir .'
+      - name: Gold tables exist and have orders
+        run: |
+          pip install duckdb==2.0.1
+          python scripts/check_gold.py lake | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: docker compose down -v

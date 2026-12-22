@@ -1,0 +1,11 @@
+lake/
+warehouse/
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+logs/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/

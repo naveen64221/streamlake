@@ -1,0 +1,7 @@
+lake/
+warehouse/
+.git/
+.venv/
+dbt/target/
+dbt/logs/
+**/__pycache__/
